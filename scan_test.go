@@ -61,3 +61,19 @@ func TestWebAnswers(t *testing.T) {
 		t.Error("closed port counted as a web server")
 	}
 }
+
+func TestLocalRange(t *testing.T) {
+	for _, c := range []struct{ cidr, want string }{
+		{"10.4.3.20/23", "10.4.2.0/23"}, // the adapter's own mask, not a /24 around it
+		{"192.168.1.37/24", "192.168.1.0/24"},
+		{"192.168.5.9/22", "192.168.4.0/22"},
+		{"10.50.7.9/8", "10.50.0.0/16"}, // larger than a /16: pinger's limit
+		{"10.8.0.2/32", ""},             // point-to-point: nothing to sweep
+	} {
+		ip, n, _ := net.ParseCIDR(c.cidr)
+		n.IP = ip
+		if got := LocalRange(n); got != c.want {
+			t.Errorf("LocalRange(%s) = %q, want %q", c.cidr, got, c.want)
+		}
+	}
+}

@@ -252,8 +252,25 @@ func LocalMACs() map[string][]string {
 	return out
 }
 
-// LocalSubnets lists a /24 around each IPv4 address this PC has on a physical or USB adapter,
-// leaving out loopback, link-local and WSL's virtual adapter.
+// LocalRange is the subnet of an adapter address as a range, from the adapter's own mask: 10.4.3.20
+// on a /23 gives "10.4.2.0/23". A network larger than a /16 gives the /16 around the address (the
+// most pinger sweeps at once); a /31 or /32 (a point-to-point link such as a VPN) gives "", as there
+// is nothing beside it to sweep.
+func LocalRange(n *net.IPNet) string {
+	ip := n.IP.To4()
+	ones, bits := n.Mask.Size()
+	if ip == nil || bits != 32 || ones > 30 {
+		return ""
+	}
+	if ones < 16 {
+		ones = 16
+	}
+	m := net.CIDRMask(ones, 32)
+	return fmt.Sprintf("%s/%d", ip.Mask(m), ones)
+}
+
+// LocalSubnets lists the subnet of each IPv4 address this PC has on a physical or USB adapter (see
+// LocalRange), leaving out loopback, link-local and WSL's virtual adapter.
 func LocalSubnets() []string {
 	var out []string
 	ifs, _ := net.Interfaces()
@@ -267,8 +284,9 @@ func LocalSubnets() []string {
 			if !ok || n.IP.To4() == nil || n.IP.IsLinkLocalUnicast() {
 				continue
 			}
-			ip := n.IP.To4()
-			out = append(out, fmt.Sprintf("%d.%d.%d.0/24", ip[0], ip[1], ip[2]))
+			if r := LocalRange(n); r != "" {
+				out = append(out, r)
+			}
 		}
 	}
 	return uniq(out)

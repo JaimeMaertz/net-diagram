@@ -41,7 +41,9 @@ Windows Credential Manager. Parsing and drawing from saved output run anywhere.
 Double-click `net-diagram.exe`, or run it with no arguments. It starts a local server on
 `127.0.0.1:8765` and opens your browser:
 
-1. **Scan.** The subnets default to a /24 around each of your PC's adapters. The scan lists
+1. **Scan.** The subnets default to each of your PC's adapters' subnets, at the adapter's
+   own prefix (a /23 adapter gives its /23; one larger than a /16 gives the /16 around the address, pinger's
+   limit; a VPN's /32 gives none). The scan lists
    every Netgear, Cisco, TP-Link or Aruba host with its SSH, Telnet, web and HTTPS ports. A
    switch is ticked when it's readable (Netgear, Cisco or TP-Link with Telnet or SSH open).
    TP-Link also makes access points, routers and plugs, so a TP-Link host counts as a switch only
