@@ -128,6 +128,7 @@ func ParseNetgear(host string, out map[string]string) Switch {
 		if p := ports[row[0]]; p != nil {
 			p.PoEmW, _ = strconv.Atoi(row[4])
 			p.PoEStatus = row[7]
+			p.PoEClass = row[3]
 		}
 	}
 

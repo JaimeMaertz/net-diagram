@@ -37,6 +37,7 @@ type Port struct {
 	VLAN        string     `json:"vlan,omitempty"`
 	PoEmW       int        `json:"poe_mw,omitempty"` // power delivered now
 	PoEStatus   string     `json:"poe_status,omitempty"`
+	PoEClass    string     `json:"poe_class,omitempty"` // as the switch prints it: "4", "Class4", "Unknown"
 	Neighbors   []Neighbor `json:"neighbors,omitempty"` // LLDP / CDP / ISDP
 	MACs        []MACEntry `json:"macs,omitempty"`      // learned on this port
 }

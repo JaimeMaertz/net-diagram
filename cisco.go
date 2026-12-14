@@ -128,6 +128,9 @@ func ParseCisco(host string, out map[string]string) (Switch, error) {
 		}
 		p := ports[row[0]]
 		p.PoEStatus = row[2]
+		if len(row) > 4 {
+			p.PoEClass = row[4]
+		}
 		w := row[3]
 		if i := strings.Index(w, "("); i >= 0 {
 			w = w[:i] // "15.4(30)": 15.4 W drawn, 30 W the limit

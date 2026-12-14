@@ -166,6 +166,7 @@ func ParseTPLink(host string, out map[string]string) (Switch, error) {
 		}
 		p := ports[row[0]]
 		p.PoEStatus = row[5]
+		p.PoEClass = row[4]
 		if f, err := strconv.ParseFloat(row[1], 64); err == nil {
 			p.PoEmW = int(f*1000 + 0.5)
 		}
