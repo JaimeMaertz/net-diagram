@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
+	"time"
 )
 
 // The database is the one beside the pinger on PATH, ahead of the repo's ../pinger copy.
@@ -39,5 +41,20 @@ func TestFindPingerFileUsesPingerOnPath(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if got := findPingerFile("devices.json"); got == filepath.Join(dir, "devices.json") {
 		t.Error("no pinger on PATH: still used the old folder")
+	}
+}
+
+func TestSnapshotName(t *testing.T) {
+	at := time.Date(2026, 1, 2, 9, 5, 0, 0, time.UTC)
+	for _, c := range [][3]string{
+		{"", "", "2026-01-02_090500.json"},
+		{"", "  Main rack ", "2026-01-02_090500_Main rack.json"},
+		{"_no-logins", "Lobby", "2026-01-02_090500_no-logins_Lobby.json"},
+		{"", `..\..\a/b:c?`, "2026-01-02_090500_..-..-a-b-c-.json"},
+		{"", strings.Repeat("é", 90), "2026-01-02_090500_" + strings.Repeat("é", 80) + ".json"},
+	} {
+		if got := snapshotName(at, c[0], c[1]); got != c[2] {
+			t.Errorf("%q %q: got %q, want %q", c[0], c[1], got, c[2])
+		}
 	}
 }

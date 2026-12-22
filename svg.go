@@ -32,6 +32,9 @@ type readTrunk struct {
 // SVG draws a snapshot: each switch as a box with its ports, the devices on each port in a
 // column below it, and switch-to-switch links between ports.
 func SVG(s Snapshot) string {
+	if len(s.Heard) > 0 {
+		return heardSVG(s) // made without logins: no ports to hang the devices from
+	}
 	var b strings.Builder
 	type pos struct{ x, y float64 }
 	portAt := map[string]pos{} // "host port" → bottom centre of the port square
@@ -247,7 +250,14 @@ func SVG(s Snapshot) string {
 	}
 
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.0f %.0f" font-family="Segoe UI, Arial, sans-serif">`+"\n", width, y, width, y)
-	b.WriteString(`<style>
+	b.WriteString(svgStyle)
+	b.WriteString(body.String())
+	b.WriteString("</svg>\n")
+	return b.String()
+}
+
+// svgStyle is the drawing's style sheet and background.
+const svgStyle = `<style>
 .switch{fill:#1f2937;stroke:#111827}
 .swname{fill:#fff;font-size:14px;font-weight:600}
 .swsub{font-size:10px;fill:#d1d5db}
@@ -269,16 +279,15 @@ func SVG(s Snapshot) string {
 .gwnote{font-size:9px;font-weight:600;fill:#6d28d9}
 .quiet{fill:#f9fafb;stroke-dasharray:4 3}
 .unread{fill:#fef3c7;stroke:#b45309}
+.section{font-size:13px;font-weight:600;fill:#111827}
+.path{fill:none;stroke:#f59e0b;stroke-width:2.5;stroke-dasharray:7 5}
+.heardsw{fill:#1f2937;stroke:#f59e0b;stroke-dasharray:7 5}
 .dname{font-size:12px;font-weight:600;fill:#111827}
 .mono{font-family:Consolas, monospace;font-size:10px;fill:#111827}
 .note{font-size:9px;fill:#b45309}
 </style>
 <rect width="100%" height="100%" fill="#f9fafb"/>
-`)
-	b.WriteString(body.String())
-	b.WriteString("</svg>\n")
-	return b.String()
-}
+`
 
 // wireGap is the vertical distance between two wires' horizontal runs.
 const wireGap = 8
@@ -385,6 +394,9 @@ func deviceBox(b *strings.Builder, d Device, x, y float64, w float64) float64 {
 		t := in.MAC
 		if in.IP != "" {
 			t += "  " + in.IP
+		}
+		if in.MAC == "" {
+			t = in.IP // behind a router: its MAC never gets here
 		}
 		if len(t) <= monoFit || in.IP == "" {
 			mono, monoTitle = append(mono, t), append(monoTitle, in.Name)

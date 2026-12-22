@@ -1,6 +1,9 @@
 package netdiagram
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Switch is everything read from one switch, normalized across vendors.
 type Switch struct {
@@ -14,16 +17,23 @@ type Switch struct {
 	MACs     []string `json:"macs"` // the switch's own MACs (burned-in, management, ports)
 	Ports    []Port   `json:"ports"`
 	ARP      []ARP    `json:"arp,omitempty"`
+
+	// Set on a map made without logins (Snapshot.Heard), where Ports holds only the ports this PC was
+	// plugged into.
+	Known string   `json:"known,omitempty"` // how the switch is known: "LLDP, spanning tree"
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Title is what a switch is called on the map: the database's name, else its system name, else
-// its model.
+// its model, else its maker and the end of its MAC.
 func (s Switch) Title() string {
 	switch {
 	case s.DBName != "":
 		return s.DBName
 	case s.Name != "":
 		return s.Name
+	case s.Model == "" && len(s.MACs) > 0:
+		return strings.TrimSpace(shortMaker(s.Vendor) + " switch " + s.MACs[0][9:])
 	}
 	return s.Model
 }
@@ -73,6 +83,9 @@ type Snapshot struct {
 	Links    []Link    `json:"links"`
 	// Gateways are the default gateways of the PC that read the switches, as they were then.
 	Gateways []string `json:"gateways,omitempty"`
+	// Heard is set on a map made without logging in to any switch (BuildHeard): what was heard at each
+	// port this PC was plugged into. Such a map's devices have a port only when they are this PC.
+	Heard []Listen `json:"heard,omitempty"`
 }
 
 // Device is one box on the network, with one or more MACs.
@@ -119,4 +132,8 @@ type Link struct {
 	ToSwitch   string `json:"to_switch,omitempty"`
 	ToPort     string `json:"to_port,omitempty"`
 	ToName     string `json:"to_name,omitempty"` // the unread switch's LLDP name or chassis ID
+	// Path marks a spanning tree path on a map made without logins: other switches may sit between the
+	// two, and neither port is known. Cost is the path cost FromSwitch reports.
+	Path bool `json:"path,omitempty"`
+	Cost int  `json:"cost,omitempty"`
 }

@@ -9,6 +9,9 @@ set up its own session, which change no configuration. To recognise access point
 SSH banner and web server header of the devices that share a switch port, which changes nothing on
 them either.
 
+With no login to any switch it can still make a [map without logins](#map-without-logins): which switch and
+port your PC is on, and what else is on the network.
+
 Supported switches:
 
 - **Netgear M4250 / M4350** (Telnet). Built and tested against a real M4250.
@@ -31,6 +34,7 @@ Windows Credential Manager. Parsing and drawing from saved output run anywhere.
   `oui.txt` (manufacturer names) and `devices.json` (your device names, optional) from beside
   pinger. Without `oui.txt` the map still draws, with blank manufacturers, and net-diagram prints
   a warning.
+- For a map without logins: [Npcap](https://npcap.com), which also comes with Wireshark.
 - To build from source: Go 1.26 or later.
 - Telnet (Netgear), SSH (Cisco), or SSH or Telnet (TP-Link) enabled on the switch, and a login
   with privileged access. Some TP-Link switches offer SSH with only a 512-bit DSA host key, which
@@ -58,11 +62,34 @@ Double-click `net-diagram.exe`, or run it with no arguments. It starts a local s
    scan's MAC-to-IP pairs give IPs to devices the switch's own ARP table doesn't know, and
    the PC you're running from is drawn as "Your Computer".
 3. **Map.** You get the diagram and a device table. Each read is saved as a snapshot in
-   `Documents\net-diagram\<date_time>.json` (v1.0.0's `Documents\netdiagram\` is used while only it
+   `Documents\net-diagram\<date_time>.json`, with whatever you type in **Name** added to the end of the file
+   name (v1.0.0's `Documents\netdiagram\` is used while only it
    exists), and saved snapshots reopen from the list without
    logging in. **Save diagram** downloads the SVG. Each switch's raw output is also kept, in
    `raw\<ip>_<date_time>\` beside the snapshots. If a parser can't read it (for example, a
    firmware that lays a table out differently), the read stops and names that folder.
+
+### Map without logins
+
+**Map without logins** listens for 65 seconds on the adapter you choose to what the switch announces on your
+port (LLDP, CDP, spanning tree, IGMP queries), and has pinger sweep the adapter's own subnets meanwhile. Turn
+**Ping sweep too** off and net-diagram only listens: it sends nothing, and quiet devices are missed.
+
+The map shows:
+
+- **your PC on its switch port**, with the switch's name, model and address as it announces them;
+- **the spanning tree root**, joined by a dashed line, since other switches may sit between, and any
+  switch seen sending IGMP queries;
+- **every other device**, listed by maker under "port not known". Which port a device is on is only in the
+  switch's own MAC table, so the map doesn't guess.
+
+To map more of a building, plug into another jack and listen again with **Add to the open map** ticked: that
+switch and port join the map. When nothing announces itself, or an unmanaged switch sits in between, the map says it
+can't tell the port. Wi-Fi doesn't work for this, because access points don't pass the announcements on.
+
+The snapshot is saved as `<date_time>_no-logins.json`, and the frames it was made from as
+`raw\listen_<date_time>.pcap`, which Wireshark opens. This has been run on a Cisco SG350X port; reports from
+other makes are welcome.
 
 The server only answers calls that carry the token it creates at each start (it's in the
 URL the browser opens), so no other web page can use it to save logins or read switches.
@@ -73,6 +100,7 @@ Close the console window to stop it.
 ```
 net-diagram discover -host 172.22.0.4 -cred net-diagram:<MAC> -out site.json   (repeat -host/-cred per switch)
 net-diagram discover -host 172.22.0.4 -from saved-output\ -out site.json      (saved output, any OS)
+net-diagram listen -out site.json                                             (a map without logins)
 net-diagram draw site.json -o site.svg
 net-diagram version
 ```
@@ -86,6 +114,17 @@ net-diagram version
 | `-out`            | snapshot file to write                                                       |
 | `-raw`            | also save each switch's raw output under this folder                         |
 | `-db`, `-oui`     | device database and manufacturer list, if not pinger's                       |
+
+| `listen` option | Meaning                                                              |
+| --------------- | -------------------------------------------------------------------- |
+| `-adapter`      | adapter to listen on, by name; the likeliest wired one when left out |
+| `-seconds`      | how long to listen (65)                                              |
+| `-sweep=false`  | only listen, and send nothing                                        |
+| `-add`          | an earlier listen's snapshot to add this port to                     |
+| `-from`         | a saved `.pcap` to read instead of listening (any OS)                |
+| `-raw`          | also save the captured frames to this `.pcap`                        |
+| `-out`          | snapshot file to write                                               |
+| `-db`, `-oui`   | device database and manufacturer list, if not pinger's               |
 
 To save a login without the browser: `cmdkey /generic:net-diagram:<MAC> /user:<name> /pass`.
 The password is never printed or written to a file.
@@ -148,7 +187,7 @@ useful thing to send if a switch's output doesn't parse.
 
 | Path                                  | What it holds                                                                                                                     |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `cmd/net-diagram/`                    | the program: the local server and its API, `discover` and `draw`, and the web page (`web/index.html`, embedded)                   |
+| `cmd/net-diagram/`                    | the program: the local server and its API, `discover`, `listen` and `draw`, and the web page (`web/index.html`, embedded)         |
 | `cmd/probe/`                          | saves one switch's raw output, for fixtures                                                                                       |
 | `scan.go`                             | runs pinger's sweep, finds switch makers, probes their ports, checks for logins                                                   |
 | `model.go`                            | the snapshot: switches, ports, neighbors, devices, links                                                                          |
@@ -157,6 +196,9 @@ useful thing to send if a switch's output doesn't parse.
 | `correlate.go`                        | links, placement, grouping and naming                                                                                             |
 | `accesspoint.go`                      | finding access points (LLDP, database, SSH and web fingerprints) and the devices through them                                     |
 | `gateway.go`                          | the PC's default gateways and marking the gateway device                                                                          |
+| `frames.go`                           | reading captured frames (LLDP, CDP, spanning tree, IGMP, ARP), and `.pcap` files                                                  |
+| `capture_windows.go`                  | the adapters, and listening through Npcap; it never looks up a function that sends                                                |
+| `heard.go`, `heardsvg.go`             | the map without logins, and its drawing                                                                                           |
 | `svg.go`                              | the drawing                                                                                                                       |
 | `internal/switchcli/`                 | the read-only CLI session for Netgear (Telnet, else SSH) and Cisco (SSH): a login banner that looks like a prompt can't derail it |
 | `telnet.go`                           | the CLI session for TP-Link, over Telnet or SSH: login, pager, help queries                                                       |

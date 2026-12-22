@@ -58,6 +58,21 @@
       <button id="scanBtn">Scan</button>
       <span id="scanStatus" class="status"></span>
     </div>
+    <div class="row" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--line)">
+      <button class="ghost" id="listenBtn">Map without logins</button>
+      <label for="adapter">listening on</label>
+      <select id="adapter"></select>
+      <label title="Pings every address on the adapter's own subnets. Off, net-diagram only listens and sends nothing, and quiet devices are missed."><input type="checkbox" id="sweep" checked> Ping sweep too</label>
+      <label id="addWrap" class="hidden" title="Plugged into another jack? Its switch and port join the map that's open."><input type="checkbox" id="addTo" checked> Add to the open map</label>
+      <span id="listenStatus" class="status"></span>
+    </div>
+    <div class="status" style="margin-top:4px">Listens to what the switch announces on this PC's port. Shows which switch and port this PC is on and what else is on the network, but not other devices' ports.</div>
+    <div class="row" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--line)">
+      <label for="dir">Save snapshots in</label>
+      <input id="dir" type="text">
+      <label for="snapName">Name</label>
+      <input id="snapName" type="text" maxlength="80" placeholder="optional, e.g. Main rack" title="Added to the end of the snapshot's file name, after the date and time">
+    </div>
     <div id="initNote" class="status" style="margin-top:6px"></div>
   </section>
 
@@ -71,8 +86,6 @@
       <tbody id="hostRows"></tbody>
     </table>
     <div class="row" style="margin-top:12px">
-      <label for="dir">Save snapshots in</label>
-      <input id="dir" type="text">
       <button id="readBtn">Read selected switches</button>
       <span id="readStatus" class="status"></span>
     </div>
@@ -111,7 +124,7 @@
 <script>
 const token = new URLSearchParams(location.search).get("t") || "";
 const $ = id => document.getElementById(id);
-let hosts = [], lastSvg = "";
+let hosts = [], lastSvg = "", openHeard = "";
 
 async function api(path, body) {
   const opt = { headers: { "X-Token": token } };
@@ -129,6 +142,9 @@ async function init() {
     const i = await api("/api/init");
     $("subnets").value = (i.subnets || []).join(", ");
     $("dir").value = i.dir;
+    $("adapter").innerHTML = (i.adapters || []).map(a => `<option value="${esc(a.id)}">${esc(a.name)}${a.ips ? " · " + esc(a.ips.join(", ")) : " · no address"}${a.wifi ? " (Wi-Fi: the switch can't be heard)" : a.virtual ? " (virtual)" : ""}</option>`).join("");
+    const why = i.no_listen || ((i.adapters || []).length ? "" : "No network adapter is connected.");
+    if (why) { $("listenBtn").disabled = true; $("listenStatus").innerHTML = `<span class="warn">${esc(why)}</span>`; }
     $("initNote").innerHTML = `Device database: <span class="mono">${esc(i.db)}</span> (${i.db_entries} entries)` +
       (i.pinger_found ? "" : ` · <span class="err">pinger.exe not found at ${esc(i.pinger)}</span>`);
     loadSnapList();
@@ -149,6 +165,24 @@ $("scanBtn").onclick = async () => {
   $("scanBtn").disabled = false;
 };
 $("showAll").onchange = drawHosts;
+
+$("listenBtn").onclick = async () => {
+  $("listenBtn").disabled = true;
+  let left = 65;
+  const tick = () => { $("listenStatus").innerHTML = `<span class="spin"></span> ${left > 0 ? `Listening… ${left--} s left` : "Finishing…"}`; };
+  tick();
+  const timer = setInterval(tick, 1000);
+  try {
+    const r = await api("/api/listen", { adapter: $("adapter").value, sweep: $("sweep").checked, dir: $("dir").value, name: $("snapName").value,
+      add: openHeard && $("addTo").checked ? openHeard : "" });
+    clearInterval(timer);
+    $("listenStatus").innerHTML = r.warning ? `<span class="warn">${esc(r.warning)}</span>` : '<span class="ok">done</span>';
+    showMap(r); loadSnapList(r.file);
+    $("mapCard").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { $("listenStatus").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  clearInterval(timer);
+  $("listenBtn").disabled = false;
+};
 
 function access(h) {
   if (!h.ports) return "";
@@ -223,7 +257,7 @@ $("readBtn").onclick = async () => {
   if (!go.length) { $("readBtn").disabled = false; return; }
   $("readStatus").innerHTML = `<span class="spin"></span> Reading ${go.length} switch${go.length === 1 ? "" : "es"}…`;
   try {
-    const r = await api("/api/discover", { dir: $("dir").value, switches: go.map(h => ({ ip: h.ip, mac: h.mac, vendor: h.vendor })) });
+    const r = await api("/api/discover", { dir: $("dir").value, name: $("snapName").value, switches: go.map(h => ({ ip: h.ip, mac: h.mac, vendor: h.vendor })) });
     for (const s of r.switches) {
       const h = go.find(x => x.ip === s.ip);
       const cell = $("res-" + hosts.indexOf(h));
@@ -237,17 +271,20 @@ $("readBtn").onclick = async () => {
 
 function showMap(r) {
   lastSvg = r.svg;
+  const heard = !!(r.snapshot.heard || []).length;
+  openHeard = heard ? r.file : "";
+  $("addWrap").classList.toggle("hidden", !heard);
   $("diagram").innerHTML = r.svg;
   $("diagram").classList.remove("hidden");
   $("saveSvg").disabled = false;
   $("mapFile").innerHTML = `Snapshot: <span class="mono">${esc(r.file)}</span>`;
-  const sw = Object.fromEntries((r.snapshot.switches || []).map(s => [s.host, s.db_name || s.name || s.model]));
+  const sw = Object.fromEntries((r.snapshot.switches || []).map(s => [s.host, s.db_name || s.name || s.model || s.host]));
   const devs = r.snapshot.devices || [];
   $("devRows").innerHTML = devs.map(d => `<tr>
-    <td>${esc(sw[d.switch] || d.switch)}</td><td class="mono">${esc(d.port)}</td>
+    <td>${d.switch ? esc(sw[d.switch] || d.switch) : '<span class="status">not known</span>'}</td><td class="mono">${esc(d.port)}</td>
     <td><b>${esc(d.name)}</b>${d.jobsite ? `<br><span class="status">${esc(d.jobsite)}</span>` : ""}</td>
     <td>${esc(d.model || d.manufacturer || "")}</td>
-    <td class="mono">${d.interfaces.map(i => esc(i.mac) + (i.ip ? " · " + esc(i.ip) : "") + (i.name ? ` <span class="status">${esc(i.name)}</span>` : "")).join("<br>")}</td>
+    <td class="mono">${d.interfaces.map(i => [i.mac, i.ip].filter(Boolean).map(esc).join(" · ") + (i.name ? ` <span class="status">${esc(i.name)}</span>` : "")).join("<br>")}</td>
     <td>${esc({ single: "one MAC", database: "database", lldp: "LLDP", likely: "likely (adjacent MACs)", self: "this PC" }[d.grouping] || d.grouping)}${d.virtual ? " · VM" : ""}${d.access_point ? " · <b>access point</b>" : ""}${d.gateway ? " · <b>gateway</b>" : ""}${d.beyond ? ' · <span class="warn">beyond an unread switch</span>' : ""}</td>
     <td class="warn">${esc(d.note || "")}</td></tr>`).join("");
   $("devTable").classList.toggle("hidden", !devs.length);

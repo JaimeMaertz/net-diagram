@@ -3,6 +3,7 @@
 //	net-diagram                       the web interface in the browser (also: net-diagram gui [-no-browser])
 //	net-diagram discover -host 172.22.0.4 -cred net-diagram:28:94:01:AF:35:BD -out site.json [-raw dir]
 //	net-diagram discover -host 172.22.0.4 -from testdata\m4250 -out site.json    (saved output, any OS)
+//	net-diagram listen -out site.json [-sweep=false] [-add earlier.json]         (a map without logins)
 //	net-diagram draw site.json -o site.svg
 //
 // -host and -cred (or -from) repeat, one per switch, in the same order. The device database is the
@@ -43,6 +44,8 @@ func main() {
 		gui(os.Args[2:])
 	case "discover":
 		discover(os.Args[2:])
+	case "listen":
+		listenCmd(os.Args[2:])
 	case "draw":
 		draw(os.Args[2:])
 	default:
@@ -54,6 +57,7 @@ func usage() {
 	fmt.Fprintln(os.Stderr, `usage:
   net-diagram                       (the web interface; also: net-diagram gui [-no-browser])
   net-diagram discover [-vendor Netgear|Cisco|TP-Link] -host IP (-cred TARGET | -from DIR) [-host … ] -out snapshot.json [-raw DIR] [-db devices.json] [-oui oui.txt]
+  net-diagram listen [-adapter NAME] [-seconds 65] [-sweep=false] [-add earlier.json] [-from capture.pcap] [-raw capture.pcap] -out snapshot.json   (without logins)
   net-diagram draw snapshot.json -o diagram.svg`)
 	os.Exit(2)
 }

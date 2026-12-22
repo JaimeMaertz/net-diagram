@@ -44,6 +44,7 @@ func gui(args []string) {
 	mux.HandleFunc("/api/scan", g.api(g.scan))
 	mux.HandleFunc("/api/login", g.api(g.login))
 	mux.HandleFunc("/api/discover", g.api(g.discover))
+	mux.HandleFunc("/api/listen", g.api(g.listen))
 	mux.HandleFunc("/api/snapshots", g.api(g.snapshots))
 	mux.HandleFunc("/api/snapshot", g.api(g.snapshot))
 
@@ -63,6 +64,8 @@ func gui(args []string) {
 
 type guiServer struct {
 	token, dbPath, ouiPath, pinger, dir string
+
+	listening sync.Mutex // held while a listen runs
 
 	mu   sync.Mutex
 	last netdiagram.Sweep // the last scan, for its MAC → IP pairs
@@ -111,7 +114,14 @@ func (g *guiServer) init(map[string]any) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	adapters, _ := netdiagram.ListenAdapters()
+	noListen := ""
+	if err := netdiagram.CaptureReady(); err != nil {
+		noListen = err.Error()
+	}
 	return map[string]any{
+		"adapters":     adapters,
+		"no_listen":    noListen,
 		"subnets":      netdiagram.LocalSubnets(),
 		"dir":          g.dir,
 		"db":           g.dbPath,
@@ -241,12 +251,31 @@ func (g *guiServer) discover(req map[string]any) (any, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	file := filepath.Join(dir, snap.Taken.Format("2006-01-02_150405")+".json")
+	file := filepath.Join(dir, snapshotName(snap.Taken, "", str(req["name"])))
 	b, _ := json.MarshalIndent(snap, "", "  ")
 	if err := os.WriteFile(file, b, 0o644); err != nil {
 		return nil, err
 	}
 	return map[string]any{"switches": results, "snapshot": snap, "svg": netdiagram.SVG(snap), "file": file}, nil
+}
+
+// snapshotName is a snapshot's file name: its time, the kind of map when it isn't a read, and the name typed
+// on the page, with what Windows refuses in a file name turned into "-".
+func snapshotName(taken time.Time, kind, name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r < ' ' || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return '-'
+		}
+		return r
+	}, strings.TrimSpace(name))
+	if r := []rune(name); len(r) > 80 {
+		name = strings.TrimSpace(string(r[:80]))
+	}
+	out := taken.Format("2006-01-02_150405") + kind
+	if name != "" {
+		out += "_" + name
+	}
+	return out + ".json"
 }
 
 func (g *guiServer) snapshots(req map[string]any) (any, error) {
