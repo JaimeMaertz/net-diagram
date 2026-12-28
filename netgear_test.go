@@ -1,6 +1,7 @@
 package netdiagram
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,36 @@ func TestParseNetgearPorts(t *testing.T) {
 			if strings.HasPrefix(e.MAC, "28:94:01:78:EA") {
 				t.Errorf("switch's own MAC %s placed on port %s", e.MAC, x.Name)
 			}
+		}
+	}
+}
+
+// An M4350 or M4300 names its ports 1/0/N; the M4250 fixture with its ports renamed that way.
+func TestParseNetgearUnitPorts(t *testing.T) {
+	out, err := LoadOutputs("testdata/m4250")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := regexp.MustCompile(`\b0/(\d+)\b`)
+	renamed := map[string]string{}
+	for c, o := range out {
+		renamed[slot.ReplaceAllString(c, "1/0/$1")] = slot.ReplaceAllString(o, "1/0/$1")
+	}
+	was, now := ParseNetgear("h", out), ParseNetgear("h", renamed)
+	if len(was.Ports) == 0 || len(now.Ports) != len(was.Ports) {
+		t.Fatalf("%d ports, %d with 1/0/N names", len(was.Ports), len(now.Ports))
+	}
+	for i, p := range now.Ports {
+		if p.Name != "1/"+was.Ports[i].Name || len(p.Neighbors) != len(was.Ports[i].Neighbors) || len(p.MACs) != len(was.Ports[i].MACs) {
+			t.Errorf("port %d: %+v, was %+v", i, p, was.Ports[i])
+		}
+	}
+	if a, b := len(NetgearPortCommands(renamed)), len(NetgearPortCommands(out)); a != b {
+		t.Errorf("%d per-port commands, want %d", a, b)
+	}
+	for _, c := range NetgearPortCommands(renamed) {
+		if !Allowed(c) {
+			t.Errorf("%q not allowed", c)
 		}
 	}
 }

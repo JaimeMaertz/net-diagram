@@ -68,6 +68,32 @@ func TestLinksBetweenSwitches(t *testing.T) {
 
 // A switch whose MAC the database lists is drawn and tabled under the database's name, while its
 // system name (what LLDP neighbors know it by) is kept, so the links are still found.
+// Two cables between the same two switches are two links, each with its own far port (an M4350's port names),
+// whichever switch is read first.
+func TestTwoLinksBetweenSwitches(t *testing.T) {
+	port := func(name, chassis, far string) Port {
+		return Port{Name: name, Up: true, Neighbors: []Neighbor{{ChassisID: chassis, PortID: far, PortDesc: far, CapsEnabled: "bridge"}}}
+	}
+	a := Switch{Host: "10.0.0.1", Vendor: "Netgear", MACs: []string{"28:94:01:00:00:01"},
+		Ports: []Port{port("1/0/49", "28:94:01:00:00:02", "1/0/52"), port("1/0/50", "28:94:01:00:00:02", "1/0/51")}}
+	b := Switch{Host: "10.0.0.2", Vendor: "Netgear", MACs: []string{"28:94:01:00:00:02"},
+		Ports: []Port{port("1/0/51", "28:94:01:00:00:01", "1/0/50"), port("1/0/52", "28:94:01:00:00:01", "1/0/49")}}
+	for _, sws := range [][]Switch{{a, b}, {b, a}} {
+		snap := Build(sws, nil, OUI{}, nil, nil)
+		got := map[string]bool{}
+		for _, l := range snap.Links {
+			x, y := l.FromPort, l.ToPort
+			if l.FromSwitch == "10.0.0.2" {
+				x, y = y, x
+			}
+			got[x+"-"+y] = true
+		}
+		if len(snap.Links) != 2 || !got["1/0/49-1/0/52"] || !got["1/0/50-1/0/51"] {
+			t.Errorf("links %+v", snap.Links)
+		}
+	}
+}
+
 func TestSwitchNamedFromDatabase(t *testing.T) {
 	db := testDB()
 	db["28:94:01:00:00:01"] = DBEntry{MAC: "28:94:01:00:00:01", Name: "LAB-101-SW-001"}

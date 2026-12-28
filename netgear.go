@@ -20,7 +20,8 @@ var NetgearCommands = []string{
 	"show arp switch",
 }
 
-var netgearPort = regexp.MustCompile(`^\d+/\d+$`)
+// netgearPort is a physical port: "0/5" on an M4250, "1/0/5" (unit/slot/port) on an M4300 or M4350.
+var netgearPort = regexp.MustCompile(`^\d+(/\d+){1,2}$`)
 
 // savedPort is a port argument as SaveOutputs writes it into a file name.
 var savedPort = regexp.MustCompile(`^[A-Za-z]*\d+(-\d+){1,2}$`)

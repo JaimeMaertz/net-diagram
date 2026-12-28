@@ -93,7 +93,7 @@ func Build(switches []Switch, db DeviceDB, oui OUI, extraARP []ARP, self map[str
 			for _, n := range p.Neighbors {
 				if other := neighborSwitch(n); other != "" && other != sw.Host {
 					uplink[portKey{sw.Host, p.Name}] = true
-					addLink(Link{FromSwitch: sw.Host, FromPort: p.Name, ToSwitch: other, ToPort: farPort(switches, other, sw)})
+					addLink(Link{FromSwitch: sw.Host, FromPort: p.Name, ToSwitch: other, ToPort: farPortOf(switches, other, sw, p.Name, n)})
 				} else if other == "" && isBridge(n) && !isEndpointBridge(n, p) {
 					uplink[portKey{sw.Host, p.Name}] = true
 					name := n.SystemName
@@ -482,6 +482,35 @@ func farPort(switches []Switch, host string, sw Switch) string {
 		}
 	}
 	return ""
+}
+
+// farPortOf is the port of host at the other end of sw's port, whose LLDP neighbor is n. With several links
+// between two switches farPort can't tell them apart, so the names LLDP carries decide: the port n says it
+// sent from, else host's port that hears sw's port by name. Switches that send no port name get farPort's.
+func farPortOf(switches []Switch, host string, sw Switch, port string, n Neighbor) string {
+	for _, o := range switches {
+		if o.Host != host {
+			continue
+		}
+		for _, p := range o.Ports {
+			if p.Name == n.PortID || p.Name == n.PortDesc {
+				return p.Name
+			}
+		}
+		mine := map[string]bool{}
+		for _, m := range sw.MACs {
+			mine[m] = true
+		}
+		for _, p := range o.Ports {
+			for _, back := range p.Neighbors {
+				m, ok := NormalizeMAC(back.ChassisID)
+				if (ok && mine[m] || back.MgmtIP == sw.Host) && (back.PortID == port || back.PortDesc == port) {
+					return p.Name
+				}
+			}
+		}
+	}
+	return farPort(switches, host, sw)
 }
 
 // uniqueName reports whether no other read switch has this system name. Switches often keep their
